@@ -336,11 +336,11 @@ Everything Pico Transit covers, and which live data it uses for each. A dash mea
 
 - ⚙️ **Settings**: switch agencies, turn on service alerts (off by default) and choose where they show, set Explore's location options and default location, pick a light or dark map, choose gestures, turn Select Run options on or off, download only over Wi-Fi (on by default), or clear the schedule cache.
 
-  <img src="docs/screenshots/settings_map_chicago.png" alt="Map settings, with See everything unavailable for CTA" width="220"> <img src="docs/screenshots/Screenshot_20260801_215602.png" alt="Pico Transit screenshot" width="220">
+  <img src="docs/screenshots/settings_menu.png" alt="The Settings menu" width="220"> <img src="docs/screenshots/settings_map_chicago.png" alt="Map and gestures settings, with See everything unavailable for CTA" width="220">
 
 - ℹ️ **About**: what data leaves your phone, and a legend of every icon Pico Transit uses.
 
-  <img src="docs/screenshots/Screenshot_20260810_171900.png" alt="Pico Transit screenshot" width="220">
+  <img src="docs/screenshots/about_menu.png" alt="The About menu" width="220">
 
 ## 🛠️ Building & running it
 
