@@ -68,7 +68,7 @@ enum class AboutSection(val title: String, val summary: String) {
     GETTING_STARTED("Getting started", "Agencies, app modes, and riding a trip"),
     ICONS("Icons", "What the menu, map, and schedule symbols mean"),
     YOUR_DATA("Your data", "Privacy, location, and transit data"),
-    CREDITS("Credits", "Map data, creator, and support"),
+    CREDITS("Credits", "Map data, creator, and thanks"),
 }
 
 class InfoScreenViewModel : LightViewModel<Unit>()
@@ -215,8 +215,6 @@ private fun CreditsContent() {
         "To Light's SDK development team for their support implementing updates that allowed the toggle for downloads to occur only over wi-fi, and GPS support for explore mode, especially to Guy Dupont for both your code contributions and communication and support to the development community. Big thank you to Jose Briones for the Settings and About " +
             "cleanup and for his help adding and testing Denver-area support and for being an avid public transit rider!"
     )
-    AboutSubheading("Support Pico Transit")
-    AboutBody("If Pico Transit helps you catch your bus, train, or ferry, consider buying me a coffee ☕ buymeacoffee.com/cjfdata")
 }
 
 @Composable
