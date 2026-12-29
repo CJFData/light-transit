@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" >
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <protected-broadcast android:name="org.unifiedpush.android.connector.NEW_ENDPOINT" />
     <protected-broadcast android:name="org.unifiedpush.android.connector.REGISTRATION_FAILED" />
@@ -7,7 +8,26 @@
     <protected-broadcast android:name="org.unifiedpush.android.connector.MESSAGE" />
 
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- LightOS and the system emulator use this permission to purge tools. -->
+    <uses-permission
+        android:name="android.permission.DELETE_PACKAGES"
+        tools:ignore="ProtectedPermissions" />
     <application>
+        <receiver
+            android:name=".ToolPackageChangeReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_FULLY_REMOVED" />
+                <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".ToolBootReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
+        </receiver>
+        <receiver android:name=".installer.LightToolPurgeResultReceiver" android:exported="false" />
         <receiver
             android:name=".LightPushDistributor"
             android:exported="true" >
@@ -21,8 +41,19 @@
         <receiver
             android:name=".installer.LightApkInstallResultReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".installer.LightApkUninstallResultReceiver"
+            android:exported="false" />
         <service android:name=".toolmanager.ToolManagerLifecycleWrapperService"
             android:exported="false"/>
+        <service
+            android:name=".LightNotificationListenerService"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
         <service
             android:name=".LightSdkService"
             android:exported="true" >

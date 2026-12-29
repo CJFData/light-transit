@@ -32,9 +32,14 @@ android {
         }
     }
 
-    val localProps = Properties().apply {
-        rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
-    }
+    val localProps =
+        Properties().apply {
+            rootProject
+                .file("local.properties")
+                .takeIf { it.exists() }
+                ?.inputStream()
+                ?.use { load(it) }
+        }
 
     defaultConfig {
         applicationId = "com.thelightphone.sdk.emulator"
@@ -43,20 +48,25 @@ android {
         versionCode = 1
         versionName = "1.0"
         buildConfigField("String", "PUSH_DOMAIN", "\"${localProps.getProperty("pushDomain", "")}\"")
-        buildConfigField("String", "MOLLYSOCKET_URI", "\"${localProps.getProperty("mollysocketUri", "")}\"")
+        buildConfigField(
+            "String",
+            "MOLLYSOCKET_URI",
+            "\"${localProps.getProperty("mollysocketUri", "")}\"",
+        )
+        // fallback is the shared dev instance, see https://github.com/lightphone/light-oauth-relay
+        // please don't use it for your own projects <3, set backupWorkerHost in local.properties
+        buildConfigField(
+            "String",
+            "BACKUP_WORKER_HOST",
+            "\"${localProps.getProperty("backupWorkerHost", "light-oauth-relay.dupontgu.workers.dev")}\"",
+        )
     }
 
-    buildFeatures {
-        buildConfig = true
-    }
+    buildFeatures { buildConfig = true }
 
     buildTypes {
-        debug {
-            if (hasPlatformKey) signingConfig = signingConfigs.getByName("platform")
-        }
-        release {
-            if (hasPlatformKey) signingConfig = signingConfigs.getByName("platform")
-        }
+        debug { if (hasPlatformKey) signingConfig = signingConfigs.getByName("platform") }
+        release { if (hasPlatformKey) signingConfig = signingConfigs.getByName("platform") }
     }
 
     compileOptions {
@@ -74,12 +84,18 @@ android {
 
 kotlin {
     compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.fromTarget(rootProject.ext["jvmTarget"] as String))
+        jvmTarget.set(
+            org.jetbrains.kotlin.gradle.dsl.JvmTarget.fromTarget(
+                rootProject.ext["jvmTarget"] as String
+            )
+        )
     }
 }
 
 dependencies {
+    testImplementation(libs.kotlin.test)
     implementation(project(":sdk:server"))
+    implementation(project(":sdk:trust-apksig"))
     implementation(project(":sdk:ui"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -89,6 +105,12 @@ dependencies {
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.netty)
     implementation(libs.ktor.server.content.negotiation)
+    implementation(libs.ktor.server.auth)
+    implementation(libs.ktor.server.status.pages)
+    implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.okhttp)
     implementation(libs.ktor.serialization.json)
     implementation(libs.androidx.splashscreen)
+    implementation(libs.androidx.work.runtime)
+    testImplementation(libs.kotlin.test)
 }

@@ -16,6 +16,7 @@ data class AudioClip(
         val durationMs: Long,
         val formatLabel: String,
         val id: String? = null,
+        val artist: String = kind.name,
 )
 
 sealed interface AudioClipSource {
@@ -63,7 +64,7 @@ object SampleAudioCatalog {
                     AudioClip(
                             source = AudioClipSource.AssetSource("audio/audrey-tang-interview.mp3"),
                             displayName = "Audrey Tang interview",
-                            usage = LightAudioUsage.Music,
+                            usage = LightAudioUsage.Speech,
                             kind = AudioContentKind.Speech,
                             durationMs = 20_036L,
                             formatLabel = "MP3",
@@ -74,12 +75,33 @@ object SampleAudioCatalog {
                                     AudioClipSource.UrlSource(
                                             "https://ice6.somafm.com/groovesalad-128-mp3",
                                     ),
-                            displayName = "SomaFM Groove Salad",
+                            displayName = "Groove Salad",
                             usage = LightAudioUsage.Music,
                             kind = AudioContentKind.Music,
                             durationMs = 0L,
                             formatLabel = "STREAM",
                             id = "somafm-groove-salad",
+                            artist = "SomaFM",
+                    ),
+                    AudioClip(
+                            source = AudioClipSource.UrlSource("https://stream.resonance.fm/resonance"),
+                            displayName = "Resonance 104.4 FM",
+                            usage = LightAudioUsage.Music,
+                            kind = AudioContentKind.Music,
+                            durationMs = 0L,
+                            formatLabel = "STREAM",
+                            id = "resonance-fm",
+                            artist = "Resonance FM",
+                    ),
+                    AudioClip(
+                            source = AudioClipSource.UrlSource("https://onair.wfuv.org/onair-hi"),
+                            displayName = "WFUV 90.7 FM",
+                            usage = LightAudioUsage.Music,
+                            kind = AudioContentKind.Music,
+                            durationMs = 0L,
+                            formatLabel = "STREAM",
+                            id = "wfuv-on-air",
+                            artist = "WFUV",
                     ),
                     AudioClip(
                             source = AudioClipSource.UrlSource(SHAKA_DASH_URL),
@@ -93,7 +115,7 @@ object SampleAudioCatalog {
                     AudioClip(
                             source = AudioClipSource.UrlSource("http://127.0.0.1:1/missing.mp3"),
                             displayName = "(broken) The Dawn of Everything",
-                            usage = LightAudioUsage.Music,
+                            usage = LightAudioUsage.Speech,
                             kind = AudioContentKind.Speech,
                             durationMs = 0L,
                             formatLabel = "BROKEN URL",

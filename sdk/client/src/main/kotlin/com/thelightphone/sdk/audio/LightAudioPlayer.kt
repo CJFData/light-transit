@@ -3,6 +3,8 @@ package com.thelightphone.sdk.audio
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import android.os.Bundle
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -56,9 +58,15 @@ class LightAudioPlayer internal constructor(
     private val _positionMs = MutableStateFlow(0L)
     private val _durationMs = MutableStateFlow(0L)
     private val _isPlaying = MutableStateFlow(false)
+    private val _playWhenReady = MutableStateFlow(false)
+    private val _playbackState = MutableStateFlow(LightPlaybackState.Idle)
     private val _currentMediaItemIndex = MutableStateFlow(NO_MEDIA_ITEM)
     private val _queue = MutableStateFlow<List<LightQueueItem>>(emptyList())
     private val _error = MutableStateFlow<LightAudioError?>(null)
+    private val _streamMetadata = MutableStateFlow<LightStreamMetadata?>(null)
+    private var currentRepeatMode = LightRepeatMode.Off
+    private var currentVolume = 1f
+    private val mediaVolume = MediaVolume(context.applicationContext)
     private val commands = PendingPlayerCommands()
     private var positionJob: Job? = null
     private var player: Player? = null
@@ -71,19 +79,39 @@ class LightAudioPlayer internal constructor(
     val durationMs: StateFlow<Long> = _durationMs.asStateFlow()
     /** Whether the platform is actively advancing playback. */
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
+    /**
+     * Whether playback is wanted. Unlike [isPlaying], stays `true` while
+     * buffering and after the queue ends.
+     */
+    val playWhenReady: StateFlow<Boolean> = _playWhenReady.asStateFlow()
+    /** Whether the player is idle, buffering, ready, or past the end of its queue. */
+    val playbackState: StateFlow<LightPlaybackState> = _playbackState.asStateFlow()
     /** Current queue index, or `-1` when the queue is empty. */
     val currentMediaItemIndex: StateFlow<Int> = _currentMediaItemIndex.asStateFlow()
     /** Queue entries visible to this player, including edits by another controller. */
     val queue: StateFlow<List<LightQueueItem>> = _queue.asStateFlow()
+    /** The phone's media volume, from `0` to `1`, including changes made outside the tool. */
+    val deviceVolume: StateFlow<Float> = mediaVolume.level
     /** Current playback failure, or `null` after successful re-preparation. */
     val error: StateFlow<LightAudioError?> = _error.asStateFlow()
+    /**
+     * Latest raw ICY title and/or URL reported by the current item, or `null` when
+     * it has reported neither. An explicitly empty title is preserved.
+     * Available for progressive HTTP streams that provide ICY metadata, in both
+     * playback modes. This does not control the system's now-playing display.
+     */
+    val streamMetadata: StateFlow<LightStreamMetadata?> = _streamMetadata.asStateFlow()
     /** Connection and command-acceptance lifecycle of this player. */
     val availability: StateFlow<LightAudioPlayerAvailability> = commands.availability
 
     init {
         when (spec.playback) {
-            LightAudioPlayback.Attached ->
-                connectPlayer(buildSdkExoPlayer(context, spec.usage, spec.cache))
+            LightAudioPlayback.Attached -> {
+                val attached = buildSdkExoPlayer(context, spec.usage, spec.cache) {
+                    _streamMetadata.value = it
+                }
+                connectPlayer(attached)
+            }
             LightAudioPlayback.Detached -> connectDetachedPlayer(context, spec.usage)
         }
     }
@@ -120,12 +148,25 @@ class LightAudioPlayer internal constructor(
                 }
             }
 
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                _playWhenReady.value = playWhenReady
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
+                _playbackState.value = playbackStateFor(playbackState)
                 updateDuration(connectedPlayer)
                 updatePosition(connectedPlayer)
                 if (playbackState == Player.STATE_ENDED) {
                     stopPositionUpdates()
                 }
+            }
+
+            override fun onRepeatModeChanged(repeatMode: Int) {
+                currentRepeatMode = repeatModeFor(repeatMode)
+            }
+
+            override fun onVolumeChanged(volume: Float) {
+                currentVolume = volume
             }
 
             override fun onPlayerErrorChanged(error: PlaybackException?) {
@@ -138,7 +179,14 @@ class LightAudioPlayer internal constructor(
         _positionMs.value = state.positionMs
         _durationMs.value = state.durationMs
         _isPlaying.value = state.isPlaying
+        _playWhenReady.value = state.playWhenReady
+        _playbackState.value = state.playbackState
+        currentRepeatMode = state.repeatMode
+        currentVolume = state.volume
         _error.value = connectedPlayer.playerError?.toLightAudioError(connectedPlayer)
+        if (connectedPlayer is MediaController) {
+            _streamMetadata.value = connectedPlayer.sessionExtras.toLightStreamMetadata()
+        }
         if (state.isPlaying) {
             startPositionUpdates()
         } else {
@@ -148,9 +196,17 @@ class LightAudioPlayer internal constructor(
     }
 
     private fun connectDetachedPlayer(context: Context, usage: LightAudioUsage) {
-        val token = SessionToken(context, ComponentName(context, LightAudioService::class.java))
-        val future = MediaController.Builder(context, token)
+        // The connection can outlive the activity.
+        val appContext = context.applicationContext
+        val service = ComponentName(appContext, LightAudioService::class.java)
+        val token = SessionToken(appContext, service)
+        val future = MediaController.Builder(appContext, token)
             .setConnectionHints(detachedConnectionHints(usage))
+            .setListener(object : MediaController.Listener {
+                override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
+                    if (!released) _streamMetadata.value = extras.toLightStreamMetadata()
+                }
+            })
             .buildAsync()
         cancelPendingConnection = { future.cancel(false) }
         future.addListener(
@@ -160,7 +216,7 @@ class LightAudioPlayer internal constructor(
                     .onSuccess(::connectPlayer)
                     .onFailure { refuse() }
             },
-            context.mainExecutor,
+            appContext.mainExecutor,
         )
     }
 
@@ -178,6 +234,32 @@ class LightAudioPlayer internal constructor(
             field = speed
         }
 
+    /** What to repeat. Applies in a detached session after this handle is released too. */
+    var repeatMode: LightRepeatMode
+        get() = currentRepeatMode
+        set(value) {
+            commands.dispatch { it.repeatMode = value.toMedia3RepeatMode() }
+            currentRepeatMode = value
+        }
+
+    /** This player's volume, clamped to `0..1`. Does not change the phone's volume. */
+    var volume: Float
+        get() = currentVolume
+        set(value) {
+            val volume = value.coerceIn(0f, 1f)
+            commands.dispatch { it.volume = volume }
+            currentVolume = volume
+        }
+
+    /**
+     * Sets the phone's media volume to the step nearest [volume], clamped to
+     * `0..1`. Affects everything that plays at media volume.
+     */
+    fun setDeviceVolume(volume: Float) {
+        commands.requireActive()
+        mediaVolume.set(volume)
+    }
+
     /** Replaces the queue with [file] and prepares it for playback. */
     fun setSource(file: File) {
         setQueue(listOf(file), metadata = null)
@@ -193,13 +275,18 @@ class LightAudioPlayer internal constructor(
     }
 
     /**
-     * Replaces and prepares the queue, selecting [startIndex]. An empty list
-     * clears playback and ignores [startIndex].
+     * Replaces and prepares the queue, selecting [startIndex] at
+     * [startPositionMs]. A position of `0` uses the item's default position. An
+     * empty list clears playback and ignores both.
      *
      * @throws IllegalArgumentException when a non-empty queue has an invalid
-     *   [startIndex]
+     *   [startIndex] or a negative [startPositionMs]
      */
-    fun setMediaQueue(items: List<LightAudioItem>, startIndex: Int = 0) {
+    fun setMediaQueue(
+        items: List<LightAudioItem>,
+        startIndex: Int = 0,
+        startPositionMs: Long = 0L,
+    ) {
         if (items.isEmpty()) {
             commands.dispatch { player ->
                 player.clearMediaItems()
@@ -210,9 +297,11 @@ class LightAudioPlayer internal constructor(
             return
         }
         require(startIndex in items.indices) { "Start index must reference a queue item" }
+        require(startPositionMs >= 0L) { "Start position must not be negative" }
+        val startPosition = startPositionFor(startPositionMs)
         val mediaItems = items.map(LightAudioItem::toMediaItem)
         commands.dispatch { player ->
-            player.setMediaItems(mediaItems, startIndex, C.TIME_UNSET)
+            player.setMediaItems(mediaItems, startIndex, startPosition)
             _currentMediaItemIndex.value = startIndex
             player.prepare()
             updateDuration(player)
@@ -242,6 +331,18 @@ class LightAudioPlayer internal constructor(
         commands.dispatch { player ->
             player.addMediaItem(index.coerceAtMost(player.mediaItemCount), mediaItem)
         }
+    }
+
+    /**
+     * Inserts [items] at [index] in one queue update, shifting later items back.
+     * An [index] past the end appends.
+     *
+     * @throws IllegalArgumentException when [index] is negative
+     */
+    fun addMediaItems(index: Int, items: List<LightAudioItem>) {
+        require(index >= 0) { "Queue index must not be negative" }
+        val mediaItems = items.map(LightAudioItem::toMediaItem)
+        commands.dispatch { player -> addMediaItemsClamped(player, index, mediaItems) }
     }
 
     /**
@@ -290,6 +391,26 @@ class LightAudioPlayer internal constructor(
         val mediaItem = item.toMediaItem()
         commands.dispatch { player ->
             if (index < player.mediaItemCount) player.replaceMediaItem(index, mediaItem)
+        }
+    }
+
+    /**
+     * Replaces the items from [fromIndex] up to but not including [toIndex] with
+     * [items] in one queue update. The sizes may differ: an empty range inserts,
+     * and empty [items] removes. A [toIndex] past the end stops at the end, and a
+     * [fromIndex] past the end changes nothing. Playback of the current item is
+     * uninterrupted when it is outside the range. When it is inside, playback
+     * moves to the first of [items] from its beginning, or with empty [items] to
+     * the item after the range, as [removeMediaItem] does.
+     *
+     * @throws IllegalArgumentException when [fromIndex] is negative or greater
+     *   than [toIndex]
+     */
+    fun replaceMediaItems(fromIndex: Int, toIndex: Int, items: List<LightAudioItem>) {
+        require(fromIndex in 0..toIndex) { "Queue range must not be negative or reversed" }
+        val mediaItems = items.map(LightAudioItem::toMediaItem)
+        commands.dispatch { player ->
+            replaceMediaItemsClamped(player, fromIndex, toIndex, mediaItems)
         }
     }
 
@@ -358,6 +479,7 @@ class LightAudioPlayer internal constructor(
         if (released) return
         released = true
         stopPositionUpdates()
+        mediaVolume.release()
         commands.release()
         try {
             cancelPendingConnection?.invoke()
@@ -409,18 +531,48 @@ internal fun startPlayback(player: Player) {
     Util.handlePlayButtonAction(player)
 }
 
+/** media3's start position for [startPositionMs], where `0` keeps the item's default. */
+internal fun startPositionFor(startPositionMs: Long): Long =
+    if (startPositionMs == 0L) C.TIME_UNSET else startPositionMs
+
+internal fun addMediaItemsClamped(player: Player, index: Int, items: List<MediaItem>) {
+    player.addMediaItems(index.coerceAtMost(player.mediaItemCount), items)
+}
+
+internal fun replaceMediaItemsClamped(
+    player: Player,
+    fromIndex: Int,
+    toIndex: Int,
+    items: List<MediaItem>,
+) {
+    val count = player.mediaItemCount
+    if (fromIndex <= count) {
+        player.replaceMediaItems(fromIndex, toIndex.coerceAtMost(count), items)
+    }
+}
+
 internal suspend fun awaitPlayerReady(
     availability: StateFlow<LightAudioPlayerAvailability>,
 ): Boolean = availability.first { it != LightAudioPlayerAvailability.Initializing } ==
     LightAudioPlayerAvailability.Ready
 
 @OptIn(UnstableApi::class)
-internal fun LightAudioItem.toMediaItem(): MediaItem = MediaItem.Builder()
-    .setUri(Uri.parse(source.uriString()))
-    .setMediaId(stableId())
-    .setCustomCacheKey(stableId())
-    .setMediaMetadata(metadata.toMedia3Metadata())
-    .build()
+internal fun LightAudioItem.toMediaItem(): MediaItem {
+    val itemUsage = usage?.takeIf { it.isItemUsage() }
+    if (usage != null && itemUsage == null) {
+        Log.w(TAG, "Ignoring item usage $usage; queue items may only use Music or Speech")
+    }
+    return MediaItem.Builder()
+        .setUri(Uri.parse(source.uriString()))
+        .setMediaId(stableId())
+        .setCustomCacheKey(stableId())
+        .setMediaMetadata(metadata.toMedia3Metadata(itemUsage))
+        .build()
+}
+
+/** The usage this item set for itself, carried in its metadata extras. */
+internal fun MediaItem.itemUsage(): LightAudioUsage? =
+    itemUsageFromExtra(mediaMetadata.extras?.getString(ITEM_USAGE_EXTRA))
 
 /** This item's [LightAudioItem.id], or its location when identity is location. */
 internal fun LightAudioItem.stableId(): String = id ?: source.uriString()
@@ -431,12 +583,13 @@ internal fun LightAudioSource.uriString(): String = when (this) {
     is LightAudioSource.UrlSource -> url
 }
 
-private fun LightMediaMetadata.toMedia3Metadata(): MediaMetadata {
+private fun LightMediaMetadata.toMedia3Metadata(usage: LightAudioUsage?): MediaMetadata {
     return MediaMetadata.Builder()
         .setTitle(title)
         .setArtist(artist)
         .setAlbumTitle(album)
         .setDurationMs(durationMs)
+        .setExtras(usage?.let { Bundle().apply { putString(ITEM_USAGE_EXTRA, it.name) } })
         .build()
 }
 
@@ -446,6 +599,10 @@ internal data class ConnectedPlayerState(
     val positionMs: Long,
     val durationMs: Long,
     val isPlaying: Boolean,
+    val playWhenReady: Boolean,
+    val playbackState: LightPlaybackState,
+    val repeatMode: LightRepeatMode,
+    val volume: Float,
 )
 
 internal fun Player.snapshotState(): ConnectedPlayerState = ConnectedPlayerState(
@@ -454,9 +611,22 @@ internal fun Player.snapshotState(): ConnectedPlayerState = ConnectedPlayerState
     positionMs = currentPosition.coerceAtLeast(0L),
     durationMs = duration.validDuration(),
     isPlaying = isPlaying,
+    playWhenReady = playWhenReady,
+    playbackState = playbackStateFor(playbackState),
+    repeatMode = repeatModeFor(repeatMode),
+    volume = volume,
 )
 
-data class LightQueueItem(val id: String, val metadata: LightMediaMetadata)
+/**
+ * A queue entry as the player holds it.
+ *
+ * @property usage the item's own [LightAudioItem.usage], or null when it follows the player
+ */
+data class LightQueueItem(
+    val id: String,
+    val metadata: LightMediaMetadata,
+    val usage: LightAudioUsage? = null,
+)
 
 internal fun MediaItem.toLightQueueItem(): LightQueueItem = LightQueueItem(
     id = mediaId,
@@ -466,10 +636,12 @@ internal fun MediaItem.toLightQueueItem(): LightQueueItem = LightQueueItem(
         album = mediaMetadata.albumTitle?.toString(),
         durationMs = mediaMetadata.durationMs,
     ),
+    usage = itemUsage(),
 )
 
 private fun Long.validDuration(): Long = takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
 
+private const val TAG = "LightAudioPlayer"
 private const val POSITION_POLL_MS = 250L
 private const val MIN_SPEED = 0.1f
 /** Queue index reported when a player has no media item. */

@@ -145,6 +145,12 @@ sealed interface LightServiceMethod<TRequest, TResponse> {
         )
     }
 
+    object OpenBluetoothSettings : LightServiceMethod<Unit, Unit> {
+        override val id = "OpenBluetoothSettings"
+        override val requestSerializer = serializer<Unit>()
+        override val responseSerializer = serializer<Unit>()
+    }
+
     // Gets the latest cached device location as stored by LightOS
     // Requires location permission
     object GetCurrentLocation : LightServiceMethod<Unit, GetCurrentLocation.Response> {
@@ -193,6 +199,19 @@ sealed interface LightServiceMethod<TRequest, TResponse> {
         override val responseSerializer = serializer<Unit>()
     }
 
+    // Gets the package of the app that handles full-screen text entry, see
+    // com.thelightphone.lp3Keyboard.textentry.TextEntryProtocol. null if there isn't one.
+    object GetKeyboardPackage : LightServiceMethod<Unit, GetKeyboardPackage.Response> {
+        override val id = "GetKeyboardPackage"
+        override val requestSerializer = serializer<Unit>()
+        override val responseSerializer = serializer<Response>()
+
+        @Serializable
+        data class Response(
+            val packageName: String? = null,
+        )
+    }
+
     /**
      * Base type for tool-defined methods that are not part of [allMethods].
      * The server routes these through [com.thelightphone.sdk.server.LightSdkServer.customServiceMethodResolver].
@@ -210,8 +229,10 @@ val allMethods: Map<String, LightServiceMethod<*, *>> = listOf(
     LightServiceMethod.DeviceKeyEvent,
     LightServiceMethod.GetUserPreferences,
     LightServiceMethod.OpenDialer,
+    LightServiceMethod.OpenBluetoothSettings,
     LightServiceMethod.GetCurrentLocation,
     LightServiceMethod.GetDefaultLocation,
     LightServiceMethod.RequestLocationUpdates,
     LightServiceMethod.ReleaseLocationUpdates,
+    LightServiceMethod.GetKeyboardPackage,
 ).associateBy { it.id }

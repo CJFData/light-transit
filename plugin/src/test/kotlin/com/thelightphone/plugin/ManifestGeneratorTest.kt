@@ -12,6 +12,7 @@ class ManifestGeneratorTest {
         capabilities: List<String> = emptyList(),
         serverPackage: String = "com.lightos",
         orientation: String? = null,
+        largeHeap: Boolean = false,
     ): String = ManifestGenerator.render(
         LightToolMetadata(
             toolId = "com.example.mytool",
@@ -22,6 +23,7 @@ class ManifestGeneratorTest {
             capabilities = capabilities,
             serverPackage = serverPackage,
             orientation = orientation,
+            largeHeap = largeHeap,
         )
     )
 
@@ -77,6 +79,50 @@ class ManifestGeneratorTest {
     @Test
     fun `portrait orientation is emitted on activity`() {
         assertTrue(render(orientation = "portrait").contains("""android:screenOrientation="portrait"""))
+    }
+
+    @Test
+    fun `activity handles configuration changes itself`() {
+        assertTrue(render().contains(
+            """android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|fontScale|fontWeightAdjustment|keyboard|keyboardHidden|navigation|uiMode|locale|layoutDirection""""
+        ))
+    }
+
+    @Test
+    fun `without the alerts capability no alert receiver or permissions are emitted`() {
+        val xml = render(permissions = listOf("android.permission.POST_NOTIFICATIONS"))
+
+        assertFalse(xml.contains("LightAlertReceiver"))
+        assertFalse(xml.contains("BOOT_COMPLETED"))
+        assertFalse(xml.contains("EXACT_ALARM"))
+        assertFalse(xml.contains("USE_FULL_SCREEN_INTENT"))
+    }
+
+    @Test
+    fun `alerts capability declares the alert receiver`() {
+        val xml = render(capabilities = listOf(LightToolPolicy.ALERTS))
+
+        assertTrue(xml.contains("android:name=\"com.thelightphone.sdk.LightAlertReceiver\""), xml)
+        assertTrue(xml.contains("<action android:name=\"android.intent.action.BOOT_COMPLETED\" />"))
+        assertTrue(xml.contains("<action android:name=\"android.intent.action.MY_PACKAGE_REPLACED\" />"))
+        assertTrue(xml.contains("<action android:name=\"com.thelightphone.sdk.action.FIRE_ALERT\" />"))
+        assertTrue(xml.contains("android:exported=\"false\""))
+        assertTrue(xml.contains("android:name=\"com.thelightphone.sdk.CAPABILITY_ALERTS\""))
+        // LightOS brings the tool forward, so no full-screen intent app op is needed.
+        assertFalse(xml.contains("USE_FULL_SCREEN_INTENT"))
+    }
+
+    @Test
+    fun `alerts capability generates its permissions once`() {
+        val xml = render(
+            permissions = listOf("android.permission.POST_NOTIFICATIONS"),
+            capabilities = listOf(LightToolPolicy.ALERTS),
+        )
+
+        for (perm in LightToolPolicy.CAPABILITY_IMPLIED_PERMISSIONS.getValue(LightToolPolicy.ALERTS)) {
+            val tag = "<uses-permission android:name=\"$perm\" />"
+            assertTrue(xml.split(tag).size == 2, "expected exactly one $tag; got:\n$xml")
+        }
     }
 
     @Test
@@ -213,5 +259,17 @@ class ManifestGeneratorTest {
 
         assertFalse(xml.contains("<provider"))
         assertFalse(xml.contains("TOOL_MANAGER_PROVIDER"))
+    }
+
+    @Test
+    fun `largeHeap opt-in sets the largeHeap attribute on the application`() {
+        val xml = render(largeHeap = true)
+        assertTrue(xml.contains("""android:largeHeap="true""""))
+    }
+
+    @Test
+    fun `without largeHeap the manifest never mentions largeHeap`() {
+        val xml = render()
+        assertFalse(xml.contains("largeHeap"))
     }
 }
