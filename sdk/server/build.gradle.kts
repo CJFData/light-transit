@@ -59,7 +59,7 @@ dependencies {
     api(libs.light.toolmanager.server)
     api(libs.light.backup)
     // the keyboard settings live in system settings, which the keyboard reads too
-    implementation(libs.light.keyboard)
+    implementation(project(":light-keyboard-ui"))
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     implementation(libs.androidx.work.runtime)
