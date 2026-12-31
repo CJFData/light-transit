@@ -10,6 +10,9 @@ Use it on its own or alongside the Light Phone's Directions tool. It's built on 
 
 ## 🔄 Recent updates
 
+**v1.0.4**
+- 🐛 **RIPTA schedules download again**: RIPTA moved its schedule file, and Pico Transit now downloads it from the new address.
+
 **v1.0.3**
 - 🆔 **New tool id, so uninstall the old Pico Transit**: Pico Transit's id is now `bendito.picotransit`, because Light reserved the `thelightphone` namespace for its own tools. It installs as a separate tool, so uninstall the old Pico Transit to avoid having two. Settings and downloaded schedules don't carry over: pick your agency again on first launch.
 - 🔧 **Light SDK update**: brought up to date with `light-sdk` 0.4.11 and Light Keyboard v0.0.21.

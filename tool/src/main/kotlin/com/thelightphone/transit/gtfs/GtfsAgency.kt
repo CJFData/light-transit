@@ -47,7 +47,7 @@ enum class GtfsAgency(
     RIPTA(
         "ripta",
         "RIPTA",
-        "https://ripta.com/RIPTA-GTFS.zip",
+        "https://ripta.com/system/files/gtfs_file/RIPTA-GTFS.zip",
         "https://gtfs.picotransit.com/ripta/tripupdates",
         "https://gtfs.picotransit.com/ripta/vehiclepositions",
         realtimeAlertsUrl = "https://gtfs.picotransit.com/ripta/alerts",
