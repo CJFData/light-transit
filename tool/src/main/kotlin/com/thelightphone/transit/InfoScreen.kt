@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.thelightphone.transit.gtfs.GtfsAgency
+import com.thelightphone.transit.gtfs.MAP_ATTRIBUTION
 import com.thelightphone.sdk.LightScreen
 import com.thelightphone.sdk.LightViewModel
 import com.thelightphone.sdk.SealedLightActivity
@@ -207,9 +208,9 @@ private fun CreditsContent() {
     AboutSubheading("Service alerts")
     AboutBody("Enable Service alerts in Settings to see detours and closures from agencies that publish them.")
     AboutSubheading("Map data")
-    AboutBody("Map tiles © OpenStreetMap contributors © CARTO")
+    AboutBody(MAP_ATTRIBUTION)
     AboutSubheading("Made by")
-    AboutBody("Christian Ferreira · github.com/CJFData")
+    AboutBody("Christian Ferreira · Bendito Technologies")
     AboutSubheading("Thanks")
     AboutBody(
         "To Light's SDK development team for their support implementing updates that allowed the toggle for downloads to occur only over wi-fi, and GPS support for explore mode, especially to Guy Dupont for both your code contributions and communication and support to the development community. Big thank you to Jose Briones for the Settings and About " +

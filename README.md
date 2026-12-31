@@ -10,6 +10,10 @@ Use it on its own or alongside the Light Phone's Directions tool. It's built on 
 
 ## 🔄 Recent updates
 
+**v1.0.5**
+- 🗺️ **New map tiles**: maps now use Geoapify's Positron (light) and Dark Matter (dark) styles in place of CARTO's.
+- 🔤 **Easier-to-read map labels**: street names are bolder, white on the dark map and black on the light one.
+
 **v1.0.4**
 - 🐛 **RIPTA schedules download again**: RIPTA moved its schedule file, and Pico Transit now downloads it from the new address.
 
@@ -310,13 +314,13 @@ Everything Pico Transit covers, and which live data it uses for each. A dash mea
 
 - 🗺️ **Map**: your stop and the stops around it, with live vehicles shown by mode (subway/light rail, commuter rail, bus, ferry). "See everything" shows every live vehicle in view, and you can choose which modes it shows. With "Track tapped stops" also on, tapping stops shows only the vehicles heading to, at, or leaving them.
 
-  <img src="docs/screenshots/map_chicago.png" alt="Map of Michigan &amp; Washington with live CTA buses" width="220"> <img src="docs/screenshots/Screenshot_20260801_204556.png" alt="Pico Transit screenshot" width="220">
+  <img src="docs/screenshots/map_denver.png" alt="Dark map around Denver Union Station with live RTD trains and buses" width="220"> <img src="docs/screenshots/map_chicago_light.png" alt="Light map around Michigan &amp; Madison with a live CTA bus" width="220">
 
 - 👆 **Gestures**: tap and hold a stop or station name to jump to its live arrivals. On the map, double-tap a station to zoom into its platforms, and double-tap its name to zoom back out. On Trip Detail, a tap opens a stop's connections and tap-and-hold opens its arrivals; once you've boarded, a tap sets where you're getting off.
 
 - 🚉 **Stations**: one entry per real station, with a map of just its platforms and gates. MBTA commuter rail trains show up on their track once one is assigned, usually 10-15 minutes before departure.
 
-  <img src="docs/screenshots/Screenshot_20260801_204530.png" alt="Pico Transit screenshot" width="220">
+  <img src="docs/screenshots/Screenshot_20260801_204530.png" alt="Pico Transit screenshot" width="220"> <img src="docs/screenshots/station_denver.png" alt="Platform map of Denver Union Station" width="220">
 
 - ▶️ **Board a trip**: tap Play on Trip Detail, then tap the stop where you're getting off. When you arrive, Pico Transit celebrates with "You've reached your stop! 🎉" and shows that stop's upcoming arrivals.
 
@@ -386,7 +390,7 @@ Happy transit-ing! 🚏🚌🚆
 - **"Closest match"** pairs live CTA 'L' runs and MBTA subway trains that Pico Transit can't match exactly with the nearest scheduled trip, in order. These aren't plotted on the map yet.
 - **NYC Subway's 8 line-group feeds** are merged by the proxy into one, and their trip IDs are decoded back to real scheduled trips.
 - **One upstream feed for the San Francisco Bay Area**: the proxy fetches 511.org's regional feed once and slices it per agency.
-- **Map tiles** come from CARTO through the proxy. Each 512px tile is cut into four, which keeps requests down and makes street names easier to read.
+- **Map tiles** are Geoapify's Positron (light) and Dark Matter (dark) styles, served through the proxy. Each 512px tile is cut into four, which keeps requests down and makes street names easier to read.
 
 ## 🙌 Credits
 

@@ -17,8 +17,7 @@ private val seeEverythingShowSubwayKey = booleanPreferencesKey("MAP_SEE_EVERYTHI
 private val seeEverythingShowCommuterRailKey = booleanPreferencesKey("MAP_SEE_EVERYTHING_SHOW_COMMUTER_RAIL")
 
 /**
- * Map settings. [darkTilesEnabledFlow] picks CARTO's Dark Matter tiles (on by default) over
- * Voyager.
+ * Map settings. [darkMapEnabledFlow] picks the dark map style (on by default) over the light one.
  */
 class MapPreferences(private val dataStore: DataStore<Preferences>) {
 

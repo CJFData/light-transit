@@ -42,6 +42,7 @@ import com.thelightphone.transit.gtfs.GtfsRepository
 import com.thelightphone.transit.gtfs.GtfsRtTripUpdate
 import com.thelightphone.transit.gtfs.GtfsRtVehiclePosition
 import com.thelightphone.transit.gtfs.GtfsRtVehicleStatus
+import com.thelightphone.transit.gtfs.MAP_ATTRIBUTION
 import com.thelightphone.transit.gtfs.SeeEverythingUnsupported
 import com.thelightphone.transit.gtfs.fetchMergedTripUpdates
 import com.thelightphone.transit.gtfs.fetchMergedVehiclePositions
@@ -1193,9 +1194,9 @@ internal fun MapCanvas(
                 color = android.graphics.Color.WHITE
             }
             nativeCanvas.drawText(scrimTitle, OVERLAY_INSET_X, STATION_TITLE_Y, titlePaint)
-            nativeCanvas.drawText("© OpenStreetMap contributors © CARTO", OVERLAY_INSET_X, STATION_ATTRIBUTION_Y, overlayAttributionPaint)
+            nativeCanvas.drawText(MAP_ATTRIBUTION, OVERLAY_INSET_X, STATION_ATTRIBUTION_Y, overlayAttributionPaint)
         } else {
-            nativeCanvas.drawText("© OpenStreetMap contributors © CARTO", OVERLAY_INSET_X, ATTRIBUTION_Y, overlayAttributionPaint)
+            nativeCanvas.drawText(MAP_ATTRIBUTION, OVERLAY_INSET_X, ATTRIBUTION_Y, overlayAttributionPaint)
         }
 
         

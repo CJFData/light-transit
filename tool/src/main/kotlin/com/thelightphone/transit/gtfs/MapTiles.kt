@@ -140,17 +140,73 @@ private object TileCache {
     }
 }
 
+/** Credit the map must show for its tiles. */
+const val MAP_ATTRIBUTION = "Powered by Geoapify © OpenMapTiles © OpenStreetMap contributors"
+
 /**
- * Fetches CARTO raster tiles (OpenStreetMap data) through the proxy, which adds the API key.
- * Voyager is the default for legibility; Dark Matter is optional (see MapPreferences). The map must
- * show "© OpenStreetMap contributors © CARTO".
+ * Turns tiles grey and curves them so street names go white on the dark map and black on the light
+ * one, while the ground and buildings stay close to their original shades. Labels are then
+ * thickened a pixel sideways, like bold type, so they read heavier at the same size.
+ */
+private object LabelContrast {
+    // Dark map: greys from DARK_FLOOR to DARK_CEILING spread over black to white.
+    private const val DARK_FLOOR = 8
+    private const val DARK_CEILING = 60
+    // Light map: greys from LIGHT_FLOOR to LIGHT_CEILING spread over black to white.
+    private const val LIGHT_FLOOR = 200
+    private const val LIGHT_CEILING = 240
+    // Higher keeps the ground and buildings closer to their original shades.
+    private const val CURVE = 2.0
+    // How far past mid-grey a pixel must be, toward the label color, to be thickened.
+    private const val BOLD_THRESHOLD = 160
+
+    private val darkTable = IntArray(256) { v ->
+        (255 * ((v - DARK_FLOOR).toDouble() / (DARK_CEILING - DARK_FLOOR)).coerceIn(0.0, 1.0).pow(CURVE)).toInt()
+    }
+    private val lightTable = IntArray(256) { v ->
+        255 - (255 * ((LIGHT_CEILING - v).toDouble() / (LIGHT_CEILING - LIGHT_FLOOR)).coerceIn(0.0, 1.0).pow(CURVE)).toInt()
+    }
+
+    fun apply(bitmap: Bitmap, darkMode: Boolean): Bitmap {
+        val table = if (darkMode) darkTable else lightTable
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        val width = bitmap.width
+        val height = bitmap.height
+        // Labels are the brightest pixels on the dark map and the darkest on the light one; this
+        // maps them to the high end either way.
+        val strength = IntArray(pixels.size) { i ->
+            val p = pixels[i]
+            val v = table[(((p shr 16) and 0xFF) * 299 + ((p shr 8) and 0xFF) * 587 + (p and 0xFF) * 114) / 1000]
+            if (darkMode) v else 255 - v
+        }
+        val bold = strength.copyOf()
+        for (y in 0 until height) {
+            for (x in 1 until width) {
+                val i = y * width + x
+                val left = strength[i - 1]
+                if (left >= BOLD_THRESHOLD && left > bold[i]) bold[i] = left
+            }
+        }
+        for (i in pixels.indices) {
+            val v = if (darkMode) bold[i] else 255 - bold[i]
+            pixels[i] = (pixels[i] and 0xFF000000.toInt()) or (v shl 16) or (v shl 8) or v
+        }
+        return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+    }
+}
+
+/**
+ * Fetches Geoapify raster tiles (OpenStreetMap data) through the proxy, which adds the API key.
+ * Positron is the light style and Dark Matter the dark one (see MapPreferences). The map must show
+ * [MAP_ATTRIBUTION].
  */
 class MapTileClient {
     private val client = HttpClient(OkHttp)
 
     companion object {
-        private const val VOYAGER_BASE_URL = "https://gtfs.picotransit.com/carto/voyager"
-        private const val DARK_BASE_URL = "https://gtfs.picotransit.com/carto/dark"
+        private const val LIGHT_BASE_URL = "https://gtfs.picotransit.com/tiles/light"
+        private const val DARK_BASE_URL = "https://gtfs.picotransit.com/tiles/dark"
         private const val USER_AGENT = "LightTransitTool/1.0 (+https://github.com/lightphone)"
         // Fetch a bit more than the target radius, since the canvas size isn't known yet.
         private const val COVERAGE_MARGIN = 1.3
@@ -158,7 +214,7 @@ class MapTileClient {
 
     /**
      * The tiles covering [targetRadiusMeters] around (lat, lon), fetched concurrently. Failed tiles
-     * are logged and left out. [darkMode] picks Dark Matter; each style is cached separately.
+     * are logged and left out. [darkMode] picks the dark style; each style is cached separately.
      */
     suspend fun fetchTilesAround(
         lat: Double,
@@ -200,14 +256,15 @@ class MapTileClient {
         zoom: Int,
         darkMode: Boolean,
     ): List<FetchedTile> {
-        val style = if (darkMode) "dark" else "voyager"
+        val style = if (darkMode) "dark" else "light"
         fun keyFor(tileX: Int, tileY: Int) = "$style/$zoom/$tileX/$tileY"
 
         val cached = children.mapNotNull { (tileX, tileY) -> TileCache.get(keyFor(tileX, tileY))?.let { FetchedTile(tileX, tileY, it) } }
         if (cached.size == children.size) return cached
 
-        val baseUrl = if (darkMode) DARK_BASE_URL else VOYAGER_BASE_URL
+        val baseUrl = if (darkMode) DARK_BASE_URL else LIGHT_BASE_URL
         val parent = fetchBitmap("$baseUrl/${zoom - 1}/$parentX/$parentY@2x.png", "$style@2x/${zoom - 1}/$parentX/$parentY")
+            ?.let { LabelContrast.apply(it, darkMode) }
             ?: return emptyList()
         val half = parent.width / 2
         return children.map { (tileX, tileY) ->
